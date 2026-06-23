@@ -25,21 +25,30 @@ param(
 $ErrorActionPreference = 'Stop'
 Import-Module "$PSScriptRoot\..\modules\HelpdeskUtils.psm1" -ErrorAction Stop
 
+$isLocal = $ComputerName -eq $env:COMPUTERNAME -or $ComputerName -eq 'localhost' -or $ComputerName -eq '.'
+
 try {
-    # Guard against remote invocation without the prerequisite remoting feature.
-    if ($ComputerName -ne $env:COMPUTERNAME -and $PSVersionTable.PSEdition -eq 'Core') {
-        if (-not (Get-Module -ListAvailable Microsoft.PowerShell.Remoting.WinRM)) {
-            Write-Warning "Cross-machine checks may need the WinRM module on PowerShell Core."
+    if (-not $isLocal) {
+        if ($PSVersionTable.PSEdition -eq 'Core') {
+            if (-not (Get-Module -ListAvailable Microsoft.PowerShell.Remoting.WinRM)) {
+                Write-Warning "Cross-machine checks may need the WinRM module on PowerShell Core."
+            }
+        }
+        if (-not (Test-WSMan -ComputerName $ComputerName -ErrorAction SilentlyContinue)) {
+            throw "WinRM is not reachable on '$ComputerName'. Run 'winrm quickconfig' on the target or use DCOM."
         }
     }
 
     # --- Operating system / uptime -------------------------------------
-    $os = Get-CimInstance -ClassName Win32_OperatingSystem -ComputerName $ComputerName
+    $osCimParams = @{ ClassName = 'Win32_OperatingSystem' }
+    if (-not $isLocal) { $osCimParams['ComputerName'] = $ComputerName }
+    $os = Get-CimInstance @osCimParams
     $uptimeDays = ((Get-Date) - $os.LastBootUpTime).TotalDays
 
     # --- CPU --------------------------------------------------------------
-    # LoadPercentage per CPU instance; average them for a representative figure.
-    $cpu  = @(Get-CimInstance -ClassName Win32_Processor -ComputerName $ComputerName)
+    $cpuCimParams = @{ ClassName = 'Win32_Processor' }
+    if (-not $isLocal) { $cpuCimParams['ComputerName'] = $ComputerName }
+    $cpu = @(Get-CimInstance @cpuCimParams)
     $cpuPct = if ($cpu.Count) { ($cpu.LoadPercentage | Measure-Object -Average).Average } else { 0 }
     if ($null -eq $cpuPct) { $cpuPct = 0 }
 
@@ -49,7 +58,9 @@ try {
     $memPctFree = if ($totalGB -gt 0) { [math]::Round(($freeGB / $totalGB) * 100, 1) } else { 0 }
 
     # --- Volumes ----------------------------------------------------------
-    $disks = Get-CimInstance -ClassName Win32_LogicalDisk -Filter "DriveType=3" -ComputerName $ComputerName |
+    $diskCimParams = @{ ClassName = 'Win32_LogicalDisk'; Filter = 'DriveType=3' }
+    if (-not $isLocal) { $diskCimParams['ComputerName'] = $ComputerName }
+    $disks = Get-CimInstance @diskCimParams |
         ForEach-Object {
             $sizeGB = [math]::Round($_.Size / 1GB, 2)
             $freeGB = [math]::Round($_.FreeSpace / 1GB, 2)
@@ -59,7 +70,9 @@ try {
 
     # --- Critical services ----------------------------------------------
     $svcStates = foreach ($s in $CriticalServices) {
-        $svc = Get-Service -Name $s -ComputerName $ComputerName -ErrorAction SilentlyContinue
+        $svcParams = @{ Name = $s; ErrorAction = 'SilentlyContinue' }
+        if (-not $isLocal) { $svcParams['ComputerName'] = $ComputerName }
+        $svc = Get-Service @svcParams
         [pscustomobject]@{ Name=$s; Status=($svc.Status -as [string]); Running=$svc.Running }
     }
 

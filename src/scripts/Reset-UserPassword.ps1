@@ -20,6 +20,20 @@ param(
 begin {
     $ErrorActionPreference = 'Stop'
     Import-Module "$PSScriptRoot\..\modules\HelpdeskUtils.psm1" -ErrorAction Stop
+    if (-not (Get-Module -ListAvailable -Name ActiveDirectory)) {
+        Write-Host ""
+        Write-Host "ERROR: The ActiveDirectory PowerShell module is not installed." -ForegroundColor Red
+        Write-Host ""
+        Write-Host "To install it, run one of the following:" -ForegroundColor Yellow
+        Write-Host "  Option 1 (Windows 10/11):"
+        Write-Host "    Add-WindowsCapability -Online -Name 'Rsat.ActiveDirectory.DS-LDS.Tools~~~~0.0.1.0'"
+        Write-Host ""
+        Write-Host "  Option 2 (Server):"
+        Write-Host "    Install-WindowsFeature RSAT-AD-PowerShell"
+        Write-Host ""
+        Write-Host "You must also be joined to an Active Directory domain." -ForegroundColor Yellow
+        exit 1
+    }
     Import-Module ActiveDirectory -ErrorAction Stop
     $audit = @()
 }
