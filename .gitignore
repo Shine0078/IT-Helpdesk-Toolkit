@@ -1,0 +1,24 @@
+# Use a real config.ps1 (gitignored) — never the example file — in production.
+src/config/config.ps1
+
+# Generated reports / log output
+reports/
+*.log
+*.csv.tmp
+
+#wipe local PowerShell caches / test results
+*.psproj
+PSReadLine*
+
+# Editor / OS cruft
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Sensitive files that must never be tracked
+*-secrets.ps1
+*.pfx
+*.key
+.env
